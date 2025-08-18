@@ -33,3 +33,31 @@ L'application doit permettre à un professeur de créer des cours, d'y associer 
 - **Architecture** : Utilisez une architecture MVC (ou MVVM) pour structurer le code et faciliter la maintenance et l'évolution de l'application. Séparez bien les responsabilités entre les classes et les composants.
 - **Polymorphisme** : Utilisez le polymorphisme pour gérer les différentes évaluations et sous-évaluations de manière générique. Si vous mettez en place une bonne hiérarchie de classes, vous allez gagner énormément de temps pour la gestion des points.
 - **Bibliothèques** : N'hésitez pas à utiliser des bibliothèques tierces pour faciliter le développement. 
+ CREATE TABLE `Evaluation`(
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `parent_id` BIGINT NOT NULL,
+    `class_id` BIGINT NOT NULL,
+    `points_max` BIGINT NOT NULL
+);
+CREATE TABLE `Student`(
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `class_id` BIGINT NOT NULL
+);
+CREATE TABLE `Class`(
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY
+);
+CREATE TABLE `Note`(
+    `eval_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `student_id` BIGINT NOT NULL,
+    `note` DOUBLE NOT NULL
+);
+ALTER TABLE
+    `Evaluation` ADD CONSTRAINT `evaluation_id_foreign` FOREIGN KEY(`id`) REFERENCES `Note`(`eval_id`);
+ALTER TABLE
+    `Evaluation` ADD CONSTRAINT `evaluation_parent_id_foreign` FOREIGN KEY(`parent_id`) REFERENCES `Evaluation`(`id`);
+ALTER TABLE
+    `Note` ADD CONSTRAINT `note_student_id_foreign` FOREIGN KEY(`student_id`) REFERENCES `Student`(`id`);
+ALTER TABLE
+    `Evaluation` ADD CONSTRAINT `evaluation_class_id_foreign` FOREIGN KEY(`class_id`) REFERENCES `Class`(`id`);
+ALTER TABLE
+    `Student` ADD CONSTRAINT `student_class_id_foreign` FOREIGN KEY(`class_id`) REFERENCES `Class`(`id`);
