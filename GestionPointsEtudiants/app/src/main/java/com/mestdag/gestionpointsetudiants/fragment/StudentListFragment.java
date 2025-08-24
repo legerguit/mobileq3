@@ -22,6 +22,7 @@ import java.util.List;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.activity.OnBackPressedCallback;
+import android.util.Log;
 
 public class StudentListFragment extends Fragment {
     private long classId;
@@ -89,17 +90,51 @@ public class StudentListFragment extends Fragment {
         LinearLayout layout = new LinearLayout(getContext());
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(50, 20, 50, 20);
+        layout.setBackgroundColor(getResources().getColor(R.color.light_gray_background));
         
         final EditText matriculeInput = new EditText(getContext());
         matriculeInput.setHint("Matricule (ex: 123456)");
+        matriculeInput.setTextColor(getResources().getColor(R.color.white));
+        matriculeInput.setHintTextColor(getResources().getColor(R.color.gray_medium));
+        matriculeInput.setBackground(getResources().getDrawable(R.drawable.card_background));
+        matriculeInput.setPadding(12, 12, 12, 12);
+        matriculeInput.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+        matriculeInput.setFocusable(true);
+        matriculeInput.setFocusableInTouchMode(true);
+        matriculeInput.setClickable(true);
         layout.addView(matriculeInput);
         
         final EditText nomInput = new EditText(getContext());
         nomInput.setHint("Nom");
+        nomInput.setTextColor(getResources().getColor(R.color.white));
+        nomInput.setHintTextColor(getResources().getColor(R.color.gray_medium));
+        nomInput.setBackground(getResources().getDrawable(R.drawable.card_background));
+        nomInput.setPadding(12, 12, 12, 12);
+        nomInput.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+        nomInput.setFocusable(true);
+        nomInput.setFocusableInTouchMode(true);
+        nomInput.setClickable(true);
         layout.addView(nomInput);
         
         final EditText prenomInput = new EditText(getContext());
         prenomInput.setHint("Prénom");
+        prenomInput.setTextColor(getResources().getColor(R.color.white));
+        prenomInput.setHintTextColor(getResources().getColor(R.color.gray_medium));
+        prenomInput.setBackground(getResources().getDrawable(R.drawable.card_background));
+        prenomInput.setPadding(12, 12, 12, 12);
+        prenomInput.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+        prenomInput.setFocusable(true);
+        prenomInput.setFocusableInTouchMode(true);
+        prenomInput.setClickable(true);
         layout.addView(prenomInput);
         
         builder.setView(layout);
@@ -109,44 +144,108 @@ public class StudentListFragment extends Fragment {
             String nom = nomInput.getText().toString().trim();
             String prenom = prenomInput.getText().toString().trim();
             
-            if (matricule.isEmpty() || nom.isEmpty() || prenom.isEmpty()) {
-                Toast.makeText(getContext(), "Veuillez remplir tous les champs", Toast.LENGTH_SHORT).show();
-            } else {
-                addStudent(matricule, nom, prenom);
+            // Validation du matricule (exactement 6 chiffres)
+            if (matricule.isEmpty()) {
+                Toast.makeText(getContext(), "Veuillez entrer un matricule", Toast.LENGTH_SHORT).show();
+                return;
             }
+            
+            if (!matricule.matches("\\d{6}")) {
+                Toast.makeText(getContext(), "Le matricule doit contenir exactement 6 chiffres", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            
+            // Validation du nom et prénom
+            if (nom.isEmpty()) {
+                Toast.makeText(getContext(), "Veuillez entrer un nom", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            
+            if (prenom.isEmpty()) {
+                Toast.makeText(getContext(), "Veuillez entrer un prénom", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            
+            // Vérifier si le matricule existe déjà
+            new Thread(() -> {
+                try {
+                    Student existingStudent = database.studentDao().getStudentByMatricule(matricule);
+                    if (existingStudent != null) {
+                        getActivity().runOnUiThread(() -> {
+                            Toast.makeText(getContext(), "Un étudiant avec ce matricule existe déjà", Toast.LENGTH_SHORT).show();
+                        });
+                        return;
+                    }
+                    
+                    // Si tout est valide, ajouter l'étudiant
+                    getActivity().runOnUiThread(() -> {
+                        addStudent(matricule, nom, prenom);
+                    });
+                } catch (Exception e) {
+                    getActivity().runOnUiThread(() -> {
+                        Toast.makeText(getContext(), "Erreur lors de la vérification: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    });
+                }
+            }).start();
         });
         
         builder.setNegativeButton("Annuler", (dialog, which) -> dialog.cancel());
-        builder.show();
+        
+        AlertDialog dialog = builder.create();
+        
+        // Appliquer les styles aux boutons
+        dialog.setOnShowListener(dialogInterface -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(getResources().getColor(R.color.white));
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setBackgroundColor(getResources().getColor(R.color.blue_button));
+            
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(getResources().getColor(R.color.white));
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setBackgroundColor(getResources().getColor(R.color.red_button));
+        });
+        
+        dialog.show();
+        
+        // Donner le focus au premier champ de saisie
+        matriculeInput.requestFocus();
     }
     
     private void addStudent(String matricule, String nom, String prenom) {
+        if (getContext() == null || getActivity() == null) {
+            Log.e("StudentListFragment", "Context ou Activity est null");
+            return;
+        }
+
         new Thread(() -> {
             try {
-                // Vérifier si le matricule existe déjà
-                Student existingStudent = database.studentDao().getStudentByMatricule(matricule);
-                if (existingStudent != null) {
+                // Vérifier que la base de données est valide
+                if (database != null && database.studentDao() != null) {
+                    Student newStudent = new Student();
+                    newStudent.setMatricule(matricule);
+                    newStudent.setNom(nom != null ? nom : "");
+                    newStudent.setPrenom(prenom != null ? prenom : "");
+                    newStudent.setClassId(classId);
+                    
+                    database.studentDao().insert(newStudent);
+                    
                     getActivity().runOnUiThread(() -> {
-                        Toast.makeText(getContext(), "Un étudiant avec ce matricule existe déjà!", Toast.LENGTH_SHORT).show();
+                        if (getContext() != null) {
+                            Toast.makeText(getContext(), "Étudiant " + prenom + " " + nom + " ajouté avec succès!", Toast.LENGTH_SHORT).show();
+                            loadStudents();
+                        }
                     });
-                    return;
+                } else {
+                    Log.e("StudentListFragment", "Base de données ou DAO non disponible");
+                    getActivity().runOnUiThread(() -> {
+                        if (getContext() != null) {
+                            Toast.makeText(getContext(), "Erreur: Base de données non disponible", Toast.LENGTH_SHORT).show();
+                        }
+                    });
                 }
-                
-                Student newStudent = new Student();
-                newStudent.setMatricule(matricule);
-                newStudent.setNom(nom);
-                newStudent.setPrenom(prenom);
-                newStudent.setClassId(classId);
-                
-                database.studentDao().insert(newStudent);
-                
-                getActivity().runOnUiThread(() -> {
-                    Toast.makeText(getContext(), "Étudiant " + prenom + " " + nom + " ajouté avec succès!", Toast.LENGTH_SHORT).show();
-                    loadStudents();
-                });
             } catch (Exception e) {
+                Log.e("StudentListFragment", "Erreur lors de l'ajout de l'étudiant", e);
                 getActivity().runOnUiThread(() -> {
-                    Toast.makeText(getContext(), "Erreur lors de l'ajout: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    if (getContext() != null) {
+                        Toast.makeText(getContext(), "Erreur lors de l'ajout: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    }
                 });
             }
         }).start();

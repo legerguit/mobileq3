@@ -8,6 +8,7 @@ import com.mestdag.gestionpointsetudiants.DAO.CourseDao;
 import com.mestdag.gestionpointsetudiants.DAO.EvaluationDao;
 import com.mestdag.gestionpointsetudiants.DAO.NoteDao;
 import com.mestdag.gestionpointsetudiants.DAO.ForcedGradeDao;
+
 import com.mestdag.gestionpointsetudiants.model.ClassEntity;
 import com.mestdag.gestionpointsetudiants.model.Student;
 import com.mestdag.gestionpointsetudiants.model.Course;
@@ -15,7 +16,8 @@ import com.mestdag.gestionpointsetudiants.model.Evaluation;
 import com.mestdag.gestionpointsetudiants.model.Note;
 import com.mestdag.gestionpointsetudiants.model.ForcedGrade;
 
-@Database(entities = {ClassEntity.class, Student.class, Course.class, Evaluation.class, Note.class, ForcedGrade.class}, version = 3, exportSchema = false)
+
+@Database(entities = {ClassEntity.class, Student.class, Course.class, Evaluation.class, Note.class, ForcedGrade.class}, version = 5, exportSchema = false)
 public abstract class AppDatabase extends RoomDatabase {
     public abstract ClassDao classDao();
     public abstract StudentDao studentDao();
@@ -23,6 +25,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract EvaluationDao evaluationDao();
     public abstract NoteDao noteDao();
     public abstract ForcedGradeDao forcedGradeDao();
+
 
     private static AppDatabase instance;
 

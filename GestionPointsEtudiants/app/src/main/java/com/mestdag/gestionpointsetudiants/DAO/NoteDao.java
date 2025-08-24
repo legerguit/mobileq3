@@ -5,6 +5,8 @@ import androidx.room.Insert;
 import androidx.room.Query;
 import com.mestdag.gestionpointsetudiants.model.Note;
 
+import java.util.List;
+
 @Dao
 public interface NoteDao {
     @Insert
@@ -12,6 +14,14 @@ public interface NoteDao {
 
     @Query("SELECT * FROM note_table WHERE evaluationId = :evalId AND studentId = :studentId")
     Note getNote(long evalId, long studentId);
+    
+    @Query("SELECT * FROM note_table WHERE evaluationId = :evalId")
+    List<Note> getNotesByEvaluation(long evalId);
+    
+    @Query("SELECT n.* FROM note_table n " +
+           "INNER JOIN evaluation_table e ON n.evaluationId = e.id " +
+           "WHERE n.studentId = :studentId AND e.courseId = :courseId")
+    List<Note> getNotesByStudentAndCourse(long studentId, long courseId);
     
     @androidx.room.Update
     void update(Note note);

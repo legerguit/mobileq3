@@ -11,6 +11,9 @@ public interface EvaluationDao {
     @Insert
     void insert(Evaluation evaluation);
 
+    @Query("SELECT * FROM evaluation_table WHERE id = :evaluationId")
+    Evaluation getEvaluationById(long evaluationId);
+
     @Query("SELECT * FROM evaluation_table WHERE courseId = :courseId AND parentId = :parentId")
     List<Evaluation> getEvaluationsByCourseAndParent(long courseId, long parentId);
     

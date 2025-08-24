@@ -21,6 +21,7 @@ import java.util.List;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.activity.OnBackPressedCallback;
+import android.util.Log;
 
 public class ClassListFragment extends Fragment {
     private AppDatabase database;
@@ -99,7 +100,16 @@ public class ClassListFragment extends Fragment {
                     });
                     
                     builder.setNegativeButton("Annuler", (dialog, which) -> dialog.cancel());
-                    builder.show();
+                    
+                    AlertDialog dialog = builder.create();
+                    
+                    // Appliquer les styles aux boutons
+                    dialog.setOnShowListener(dialogInterface -> {
+                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(getResources().getColor(R.color.white));
+                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setBackgroundColor(getResources().getColor(R.color.red_button));
+                    });
+                    
+                    dialog.show();
                 });
                 
             } catch (Exception e) {
@@ -128,19 +138,39 @@ public class ClassListFragment extends Fragment {
     }
     
     private void addClass(String className) {
+        if (getContext() == null || getActivity() == null) {
+            Log.e("ClassListFragment", "Context ou Activity est null");
+            return;
+        }
+
         new Thread(() -> {
             try {
-                ClassEntity newClass = new ClassEntity();
-                newClass.setName(className);
-                database.classDao().insert(newClass);
-                
-                getActivity().runOnUiThread(() -> {
-                    Toast.makeText(getContext(), "Classe '" + className + "' ajoutée avec succès!", Toast.LENGTH_SHORT).show();
-                    loadClasses(); // Recharger la liste
-                });
+                // Vérifier que la base de données est valide
+                if (database != null && database.classDao() != null) {
+                    ClassEntity newClass = new ClassEntity();
+                    newClass.setName(className != null ? className : "");
+                    database.classDao().insert(newClass);
+                    
+                    getActivity().runOnUiThread(() -> {
+                        if (getContext() != null) {
+                            Toast.makeText(getContext(), "Classe '" + className + "' ajoutée avec succès!", Toast.LENGTH_SHORT).show();
+                            loadClasses(); // Recharger la liste
+                        }
+                    });
+                } else {
+                    Log.e("ClassListFragment", "Base de données ou DAO non disponible");
+                    getActivity().runOnUiThread(() -> {
+                        if (getContext() != null) {
+                            Toast.makeText(getContext(), "Erreur: Base de données non disponible", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
             } catch (Exception e) {
+                Log.e("ClassListFragment", "Erreur lors de l'ajout de la classe", e);
                 getActivity().runOnUiThread(() -> {
-                    Toast.makeText(getContext(), "Erreur lors de l'ajout: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    if (getContext() != null) {
+                        Toast.makeText(getContext(), "Erreur lors de l'ajout: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    }
                 });
             }
         }).start();
@@ -169,7 +199,19 @@ public class ClassListFragment extends Fragment {
         });
         
         builder.setNegativeButton("Annuler", (dialog, which) -> dialog.cancel());
-        builder.show();
+        
+        AlertDialog dialog = builder.create();
+        
+        // Appliquer les styles aux boutons
+        dialog.setOnShowListener(dialogInterface -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(getResources().getColor(R.color.white));
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setBackgroundColor(getResources().getColor(R.color.red_button));
+            
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(getResources().getColor(R.color.white));
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setBackgroundColor(getResources().getColor(R.color.blue_button));
+        });
+        
+        dialog.show();
     }
     
     // Adapter pour la RecyclerView

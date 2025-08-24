@@ -12,6 +12,9 @@ public interface CourseDao {
     @Insert
     void insert(Course course);
 
+    @Query("SELECT * FROM course_table WHERE id = :courseId")
+    Course getCourseById(long courseId);
+
     @Query("SELECT * FROM course_table WHERE classId = :classId")
     List<Course> getCoursesByClass(long classId);
 
