@@ -89,14 +89,37 @@ public class EvaluationListFragment extends Fragment {
         LinearLayout layout = new LinearLayout(getContext());
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(50, 20, 50, 20);
+        layout.setBackgroundColor(getResources().getColor(R.color.light_gray_background));
 
         final EditText nameInput = new EditText(getContext());
         nameInput.setHint("Nom de l'évaluation (ex: Examen 1)");
+        nameInput.setTextColor(getResources().getColor(R.color.white));
+        nameInput.setHintTextColor(getResources().getColor(R.color.gray_medium));
+        nameInput.setBackground(getResources().getDrawable(R.drawable.card_background));
+        nameInput.setPadding(12, 12, 12, 12);
+        nameInput.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+        nameInput.setFocusable(true);
+        nameInput.setFocusableInTouchMode(true);
+        nameInput.setClickable(true);
         layout.addView(nameInput);
 
         final EditText pointsInput = new EditText(getContext());
         pointsInput.setHint("Points maximum (ex: 20)");
         pointsInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        pointsInput.setTextColor(getResources().getColor(R.color.white));
+        pointsInput.setHintTextColor(getResources().getColor(R.color.gray_medium));
+        pointsInput.setBackground(getResources().getDrawable(R.drawable.card_background));
+        pointsInput.setPadding(12, 12, 12, 12);
+        pointsInput.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+        pointsInput.setFocusable(true);
+        pointsInput.setFocusableInTouchMode(true);
+        pointsInput.setClickable(true);
         layout.addView(pointsInput);
 
         builder.setView(layout);
@@ -122,7 +145,22 @@ public class EvaluationListFragment extends Fragment {
         });
 
         builder.setNegativeButton("Annuler", (dialog, which) -> dialog.cancel());
-        builder.show();
+        
+        AlertDialog dialog = builder.create();
+        
+        // Appliquer les styles aux boutons
+        dialog.setOnShowListener(dialogInterface -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(getResources().getColor(R.color.white));
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setBackgroundColor(getResources().getColor(R.color.blue_button));
+            
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(getResources().getColor(R.color.white));
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setBackgroundColor(getResources().getColor(R.color.red_button));
+        });
+        
+        dialog.show();
+        
+        // Donner le focus au premier champ de saisie
+        nameInput.requestFocus();
     }
 
     private void addEvaluation(String name, double points, long parentId) {
@@ -193,10 +231,15 @@ public class EvaluationListFragment extends Fragment {
             // Indentation pour les sous-évaluations
             if (evaluation.getParentId() != 0) {
                 holder.tvEvaluationName.setText("  ↳ " + evaluation.getName());
-                holder.itemView.setBackgroundColor(getResources().getColor(android.R.color.background_light));
+                // Utiliser une couleur plus visible pour les sous-évaluations
+                holder.itemView.setBackgroundColor(getResources().getColor(R.color.card_background));
             } else {
-                holder.itemView.setBackgroundColor(getResources().getColor(android.R.color.white));
+                // Garder le fond par défaut pour les évaluations racines
+                holder.itemView.setBackgroundColor(getResources().getColor(R.color.card_background));
             }
+            
+            // Améliorer la visibilité des points
+            holder.tvEvaluationPoints.setTextColor(getResources().getColor(R.color.orange_accent));
         }
 
         @Override

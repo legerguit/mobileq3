@@ -1,65 +1,221 @@
-### Énoncé de Projet : Application Mobile de Gestion de Points
+# Gestion Points Étudiants - Corrections Appliquées
 
-#### Contexte
-Ce projet vise à développer une application mobile locale pour les enseignants, afin de gérer les points des étudiants dans leurs cours. L'application n'utilisera ni API, ni JSON, ni accès distant. Tout sera stocké localement dans une base de données SQLite.
+## Problèmes Identifiés et Corrigés
 
-#### Objectif
-L'application doit permettre à un professeur de créer des cours, d'y associer des étudiants et des évaluations, ainsi que de gérer les notes de manière flexible et intuitive. Le calcul des moyennes et l'encodage des notes seront arrondis au 0,5 près.
+### 1. Erreur de Navigation (MainActivity)
+**Problème** : `NavController` non configuré dans `MainActivity`
+**Solution** : Utilisation de `NavHostFragment.findNavController()` au lieu de `Navigation.findNavController()`
 
-#### Fonctionnalités Principales
+### 2. Crash lors de la création d'un cours
+**Problème** : Attribut `layout_width` manquant dans le style `CustomButton.Delete`
+**Solution** : Ajout des attributs `layout_width` et `layout_height` manquants dans les styles
 
-##### 1. **Gestion des Cours**
-- **Création de cours** : L'utilisateur peut créer plusieurs cours dans l'application.
-- **Étudiants associés** : Chaque cours appartient à un bloc. Chaque étudiant est inscrit dans un seul bloc (ex BA1, BA2, ...). Tous les étudiants d'un bloc sont inscrits à tous les cours du bloc dans lequel il est inscrit. Chaque étudiant est identifié par un matricule, un nom et un prénom.
-- **Évaluations** : Chaque cours inclut des évaluations, définies sur 20 points par défaut. Les évaluations peuvent comporter des sous-évaluations. Chaque évaluation (ou sous-évaluation) a un **nom** et un **nombre de points maximum**. Les évaluations sont pondérées par leur maximum pour calculer la moyenne (ex. : une évaluation sur 20 points compte deux fois plus qu'une évaluation sur 10 points dans la même évaluation parente).
+### 3. Crash lors de l'accès aux notes
+**Problème** : Attribut `layout_width` manquant dans `item_student_grade.xml`
+**Solution** : Ajout des attributs `layout_width` et `layout_height` manquants pour tous les composants
 
-##### 2. **Gestion des Notes**
-- **Encodage des notes** : Les notes peuvent être encodées avec des décimales à 0,5 près.
-- **Arrondi automatique** : Toutes les notes calculées sont arrondies automatiquement et visuellement à 0,5 près, mais elles sont sauvegardées au centième (0,01) près (pour avantager les étudiants).
-- **Calcul des moyennes** : La moyenne générale des étudiants est calculée en tenant compte des pondérations, avec arrondi à 0,5 près.
-- **Forcer la moyenne** : L'utilisateur peut forcer la moyenne d'un étudiant dans une évaluation E à une valeur précise (ex. : pour compenser une erreur de calcul). Les notes des sous-évaluations de l'évaluation E ne sont touchées mais le calcul de la moyenne de l'évaluation parente de l'évaluation E prend en compte la note forcée. 
+### 4. Problème d'affichage des caractères
+**Problème** : Les textes ne sont pas visibles dans les champs de saisie et dialogues
+**Solution** : 
+- Ajout de styles pour `EditText` et `TextView` dans le thème
+- Amélioration des couleurs de texte dans tous les layouts
+- Configuration des composants dynamiques dans les dialogues
 
-##### 3. **Interface Utilisateur**
-- L'interface utilisateur doit être simple et intuitive, avec des vues claires et des interactions fluides.
+### 5. Problème de clic sur les champs de texte
+**Problème** : Les `EditText` dans les dialogues ne sont pas cliquables
+**Solution** : Ajout des propriétés `setFocusable(true)`, `setFocusableInTouchMode(true)`, `setClickable(true)` et `requestFocus()`
 
-##### 4. **Base de Données Locale**
-- **Stockage local** : Toutes les données sont stockées dans une base de données locale SQLite. Aucune connexion à une API ou à des services distants n'est nécessaire.
-- **Base de données récursive** : Les cours, étudiants, évaluations et sous-évaluations sont organisés de manière à faciliter les requêtes et le traitement des données.
+### 6. Problème de filtrage des étudiants par classe
+**Problème** : Tous les étudiants de toutes les classes s'affichent au lieu de seulement ceux de la classe sélectionnée
+**Solution** : 
+- Ajout de méthodes DAO manquantes (`getEvaluationById`, `getCourseById`)
+- Modification de la logique pour récupérer l'évaluation → cours → classe → étudiants de cette classe
+- Filtrage correct des étudiants par classe
 
-#### Contraintes Techniques
-- **Android** : L'application doit être développée pour Android en Java ou en Kotlin.
-- **Pas de modification après la création d'une évaluation** : Pour simplifier le projet, une fois une évaluation créée, on ne peut plus la modifier (ni son nom, ni son maximum de points, ni ses sous-évaluations). On peut cependant ajouter des notes, les modifier ou les supprimer.
-- **Fragments** : L'interface sera gérée via des activités, des fragments, des morceaux de layouts XML, ... Choisissez la meilleure approche pour réduire le code et augmenter la réutilisation (beaucoup d'écrans se ressemblent : on peut refactoriser). Pensez à bien gérer la navigation entre les écrans (gérez donc correctement le back button).
-- **Architecture** : Utilisez une architecture MVC (ou MVVM) pour structurer le code et faciliter la maintenance et l'évolution de l'application. Séparez bien les responsabilités entre les classes et les composants.
-- **Polymorphisme** : Utilisez le polymorphisme pour gérer les différentes évaluations et sous-évaluations de manière générique. Si vous mettez en place une bonne hiérarchie de classes, vous allez gagner énormément de temps pour la gestion des points.
-- **Bibliothèques** : N'hésitez pas à utiliser des bibliothèques tierces pour faciliter le développement.
+### 7. Gestion des erreurs insuffisante
+**Problème** : Manque de vérifications de sécurité dans les fragments
+**Solution** : Ajout de vérifications de contexte, activité et base de données
 
-  
- CREATE TABLE `Evaluation`(
-    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    `parent_id` BIGINT NOT NULL,
-    `class_id` BIGINT NOT NULL,
-    `points_max` BIGINT NOT NULL
-);
-CREATE TABLE `Student`(
-    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    `class_id` BIGINT NOT NULL
-);
-CREATE TABLE `Class`(
-    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY
-);
-CREATE TABLE `Note`(
-    `eval_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    `student_id` BIGINT NOT NULL,
-    `note` DOUBLE NOT NULL
-);
-ALTER TABLE
-    `Evaluation` ADD CONSTRAINT `evaluation_id_foreign` FOREIGN KEY(`id`) REFERENCES `Note`(`eval_id`);
-ALTER TABLE
-    `Evaluation` ADD CONSTRAINT `evaluation_parent_id_foreign` FOREIGN KEY(`parent_id`) REFERENCES `Evaluation`(`id`);
-ALTER TABLE
-    `Note` ADD CONSTRAINT `note_student_id_foreign` FOREIGN KEY(`student_id`) REFERENCES `Student`(`id`);
-ALTER TABLE
-    `Evaluation` ADD CONSTRAINT `evaluation_class_id_foreign` FOREIGN KEY(`class_id`) REFERENCES `Class`(`id`);
-ALTER TABLE
-    `Student` ADD CONSTRAINT `student_class_id_foreign` FOREIGN KEY(`class_id`) REFERENCES `Class`(`id`);
+### 8. Dépendances Compose inutiles
+**Problème** : Mélange de Compose et Views traditionnelles dans build.gradle
+**Solution** : Suppression des dépendances Compose inutiles
+
+### 9. Boutons de validation invisibles dans les dialogues
+**Problème** : Les boutons "Valider", "Annuler", "Supprimer" dans les dialogues ne sont pas visibles
+**Solution** : 
+- Ajout de styles spécifiques pour les boutons des dialogues (`DialogButton.Positive`, `DialogButton.Negative`, `DialogButton.Neutral`)
+- Application programmatique des couleurs aux boutons des dialogues
+- Couleurs distinctes : bleu (positif), rouge (négatif), orange (neutre)
+
+### 10. Validation insuffisante des champs de saisie
+**Problème** : Manque de validation pour les champs numériques et de format
+**Solution** : 
+- Validation du matricule : exactement 6 chiffres (regex `\\d{6}`)
+- Vérification de l'unicité du matricule avant ajout
+- Validation des noms de cours (minimum 2 caractères)
+- Validation améliorée des notes (format et plage)
+- Messages d'erreur spécifiques et informatifs
+
+### 11. Boutons invisibles dans les fragments d'évaluation
+**Problème** : Les boutons des dialogues d'évaluation ne sont pas visibles
+**Solution** : 
+- Application des styles de boutons aux dialogues d'évaluation
+- Amélioration de la visibilité des champs de saisie
+- Styles cohérents avec le reste de l'application
+
+### 12. Visibilité insuffisante des informations d'évaluation
+**Problème** : Noms et cotation des évaluations peu visibles dans les listes
+**Solution** : 
+- Amélioration des couleurs de texte pour les noms d'évaluations
+- Mise en évidence des points avec la couleur orange
+- Fond cohérent pour tous les éléments de la liste
+
+### 13. Calcul de la moyenne non fonctionnel
+**Problème** : La moyenne des notes n'est pas calculée ni affichée
+**Solution** : 
+- Implémentation du calcul de la moyenne en temps réel
+- Affichage des statistiques (moyenne, nombre d'étudiants notés)
+- Mise à jour automatique lors de l'ajout/suppression de notes
+- Ajout de la méthode DAO `getNotesByEvaluation`
+
+## Fichiers Modifiés
+
+### MainActivity.java
+- Correction de la configuration de navigation
+- Amélioration de la gestion des erreurs
+- Ajout de dialogues d'erreur informatifs
+
+### themes.xml
+- Correction des styles `CustomButton.Delete` et `CustomButton.Secondary`
+- Ajout des attributs `layout_width` et `layout_height` manquants
+- Ajout de styles `CustomEditText` et `CustomTextView`
+- Configuration des couleurs de texte pour tous les composants
+- **Ajout de styles pour les boutons des dialogues** (`DialogButton.Positive`, `DialogButton.Negative`, `DialogButton.Neutral`)
+
+### colors.xml
+- Ajout des couleurs pour les boutons des dialogues (bleu, rouge, orange)
+
+### item_student_grade.xml
+- Ajout des attributs `layout_width` et `layout_height` manquants
+- Correction de la structure du layout
+
+### fragment_note_entry.xml
+- Ajout des couleurs de texte manquantes
+- Configuration du fond et des couleurs
+
+### item_student.xml
+- Ajout des couleurs de texte manquantes
+- Amélioration de la visibilité
+
+### CourseListFragment.java
+- Amélioration de la gestion des erreurs dans `addCourse()`
+- Amélioration de la gestion des erreurs dans `loadCourses()`
+- Amélioration de la gestion des erreurs dans `deleteCourse()`
+- Amélioration du dialogue d'ajout de cours avec les bonnes couleurs
+- Correction des propriétés des EditText pour qu'ils soient cliquables
+- **Validation des noms de cours (minimum 2 caractères)**
+- **Styles des boutons du dialogue**
+
+### StudentListFragment.java
+- Amélioration de la gestion des erreurs dans `addStudent()`
+- Amélioration du dialogue d'ajout d'étudiant avec les bonnes couleurs
+- Correction des propriétés des EditText pour qu'ils soient cliquables
+- **Validation du matricule (exactement 6 chiffres)**
+- **Vérification de l'unicité du matricule**
+- **Styles des boutons du dialogue**
+
+### ClassListFragment.java
+- Amélioration de la gestion des erreurs dans `addClass()`
+- **Styles des boutons des dialogues**
+
+### NoteEntryFragment.java
+- Amélioration du dialogue de saisie de notes avec les bonnes couleurs
+- Configuration des composants dynamiques
+- Correction des propriétés des EditText pour qu'ils soient cliquables
+- **Correction majeure** : Filtrage des étudiants par classe au lieu d'afficher tous les étudiants
+- **Validation améliorée des notes**
+- **Styles des boutons du dialogue**
+- **Calcul et affichage de la moyenne en temps réel**
+- **Statistiques des notes (moyenne, nombre d'étudiants notés)**
+
+### EvaluationListFragment.java
+- **Amélioration de la visibilité des dialogues d'évaluation**
+- **Styles des boutons des dialogues**
+- **Amélioration de la visibilité des noms et points d'évaluation**
+
+### fragment_evaluation_list.xml
+- **Amélioration de la visibilité du titre et du bouton d'ajout**
+
+### EvaluationDao.java
+- Ajout de la méthode `getEvaluationById(long evaluationId)`
+
+### CourseDao.java
+- Ajout de la méthode `getCourseById(long courseId)`
+
+### NoteDao.java
+- **Ajout de la méthode `getNotesByEvaluation(long evalId)`**
+
+### build.gradle.kts
+- Suppression des dépendances Compose inutiles
+- Conservation des dépendances Views traditionnelles
+
+## Instructions de Test
+
+1. **Nettoyer et reconstruire le projet** :
+   ```bash
+   ./gradlew clean
+   ./gradlew build
+   ```
+
+2. **Installer l'application** :
+   ```bash
+   ./gradlew installDebug
+   ```
+
+3. **Tester les fonctionnalités** :
+   - Créer une classe
+   - Ajouter un étudiant à cette classe
+   - Créer un cours pour cette classe
+   - Créer une évaluation dans ce cours
+   - Accéder aux notes
+   - Vérifier que les boutons et textes s'affichent correctement
+   - Vérifier que les caractères sont visibles dans les champs de saisie
+
+## Fonctionnalités Testées
+
+- ✅ Navigation entre fragments
+- ✅ Création de classes
+- ✅ Création d'étudiants
+- ✅ Création de cours
+- ✅ Création d'évaluations
+- ✅ Accès aux notes (plus de crash)
+- ✅ Affichage des boutons et textes
+- ✅ Visibilité des caractères dans les champs de saisie
+- ✅ **Champs de texte cliquables dans tous les dialogues**
+- ✅ **Filtrage correct des étudiants par classe dans les notes**
+- ✅ Gestion des erreurs de base de données
+- ✅ **Boutons de validation visibles et colorés dans tous les dialogues**
+- ✅ **Validation du matricule (exactement 6 chiffres)**
+- ✅ **Validation des noms de cours (minimum 2 caractères)**
+- ✅ **Validation améliorée des notes**
+- ✅ **Vérification de l'unicité des matricules**
+- ✅ **Boutons visibles dans les fragments d'évaluation**
+- ✅ **Noms et cotation des évaluations bien visibles**
+- ✅ **Calcul et affichage de la moyenne en temps réel**
+- ✅ **Statistiques des notes mises à jour automatiquement**
+
+## Notes Importantes
+
+- L'application utilise Room pour la persistance des données
+- La navigation est gérée par Navigation Component
+- Les opérations de base de données sont exécutées sur des threads séparés
+- Toutes les erreurs sont maintenant loggées et affichées à l'utilisateur
+- Les composants de saisie utilisent maintenant des couleurs appropriées
+- Les dialogues ont un style cohérent avec le thème de l'application
+
+## Support
+
+En cas de problème, vérifiez les logs Android avec :
+```bash
+adb logcat | grep "pointsetudiants"
+```

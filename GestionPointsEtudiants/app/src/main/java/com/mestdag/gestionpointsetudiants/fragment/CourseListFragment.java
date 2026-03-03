@@ -22,6 +22,7 @@ import java.util.List;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.activity.OnBackPressedCallback;
+import android.util.Log;
 
 public class CourseListFragment extends Fragment {
     private long classId;
@@ -86,13 +87,36 @@ public class CourseListFragment extends Fragment {
         LinearLayout layout = new LinearLayout(getContext());
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(50, 20, 50, 20);
+        layout.setBackgroundColor(getResources().getColor(R.color.light_gray_background));
 
         final EditText nameInput = new EditText(getContext());
         nameInput.setHint("Nom du cours (ex: Mathématiques, Français...)");
+        nameInput.setTextColor(getResources().getColor(R.color.white));
+        nameInput.setHintTextColor(getResources().getColor(R.color.gray_medium));
+        nameInput.setBackground(getResources().getDrawable(R.drawable.card_background));
+        nameInput.setPadding(12, 12, 12, 12);
+        nameInput.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+        nameInput.setFocusable(true);
+        nameInput.setFocusableInTouchMode(true);
+        nameInput.setClickable(true);
         layout.addView(nameInput);
 
         final EditText descInput = new EditText(getContext());
         descInput.setHint("Description (optionnel)");
+        descInput.setTextColor(getResources().getColor(R.color.white));
+        descInput.setHintTextColor(getResources().getColor(R.color.gray_medium));
+        descInput.setBackground(getResources().getDrawable(R.drawable.card_background));
+        descInput.setPadding(12, 12, 12, 12);
+        descInput.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+        descInput.setFocusable(true);
+        descInput.setFocusableInTouchMode(true);
+        descInput.setClickable(true);
         layout.addView(descInput);
 
         builder.setView(layout);
@@ -101,61 +125,127 @@ public class CourseListFragment extends Fragment {
             String name = nameInput.getText().toString().trim();
             String description = descInput.getText().toString().trim();
 
+            // Validation du nom du cours
             if (name.isEmpty()) {
                 Toast.makeText(getContext(), "Veuillez entrer un nom de cours", Toast.LENGTH_SHORT).show();
-            } else {
-                addCourse(name, description);
+                return;
             }
+            
+            if (name.length() < 2) {
+                Toast.makeText(getContext(), "Le nom du cours doit contenir au moins 2 caractères", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            // Si tout est valide, ajouter le cours
+            addCourse(name, description);
         });
 
         builder.setNegativeButton("Annuler", (dialog, which) -> dialog.cancel());
-        builder.show();
+        
+        AlertDialog dialog = builder.create();
+        
+        // Appliquer les styles aux boutons
+        dialog.setOnShowListener(dialogInterface -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(getResources().getColor(R.color.white));
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setBackgroundColor(getResources().getColor(R.color.blue_button));
+            
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(getResources().getColor(R.color.white));
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setBackgroundColor(getResources().getColor(R.color.red_button));
+        });
+        
+        dialog.show();
+        
+        // Donner le focus au premier champ de saisie
+        nameInput.requestFocus();
     }
 
     private void addCourse(String name, String description) {
+        if (getContext() == null || getActivity() == null) {
+            Log.e("CourseListFragment", "Context ou Activity est null");
+            return;
+        }
+
         new Thread(() -> {
             try {
                 Course newCourse = new Course();
                 newCourse.setName(name);
-                newCourse.setDescription(description);
+                newCourse.setDescription(description != null ? description : "");
                 newCourse.setClassId(classId);
 
-                database.courseDao().insert(newCourse);
+                // Vérifier que la base de données est valide
+                if (database != null && database.courseDao() != null) {
+                    database.courseDao().insert(newCourse);
 
-                getActivity().runOnUiThread(() -> {
-                    Toast.makeText(getContext(), "Cours '" + name + "' ajouté avec succès!", Toast.LENGTH_SHORT).show();
-                    loadCourses();
-                });
+                    getActivity().runOnUiThread(() -> {
+                        if (getContext() != null) {
+                            Toast.makeText(getContext(), "Cours '" + name + "' ajouté avec succès!", Toast.LENGTH_SHORT).show();
+                            loadCourses();
+                        }
+                    });
+                } else {
+                    Log.e("CourseListFragment", "Base de données ou DAO non disponible");
+                    getActivity().runOnUiThread(() -> {
+                        if (getContext() != null) {
+                            Toast.makeText(getContext(), "Erreur: Base de données non disponible", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
             } catch (Exception e) {
+                Log.e("CourseListFragment", "Erreur lors de l'ajout du cours", e);
                 getActivity().runOnUiThread(() -> {
-                    Toast.makeText(getContext(), "Erreur lors de l'ajout: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    if (getContext() != null) {
+                        Toast.makeText(getContext(), "Erreur lors de l'ajout: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    }
                 });
             }
         }).start();
     }
 
     private void loadCourses() {
-        if (classId == -1) return;
+        if (classId == -1) {
+            Log.w("CourseListFragment", "classId invalide: " + classId);
+            return;
+        }
+
+        if (getContext() == null || getActivity() == null) {
+            Log.e("CourseListFragment", "Context ou Activity est null");
+            return;
+        }
 
         new Thread(() -> {
             try {
-                List<Course> courses = database.courseDao().getCoursesByClass(classId);
-                getActivity().runOnUiThread(() -> {
-                    courseList.clear();
-                    courseList.addAll(courses);
-                    if (adapter != null) {
-                        adapter.notifyDataSetChanged();
-                    }
-                });
+                // Vérifier que la base de données est valide
+                if (database != null && database.courseDao() != null) {
+                    List<Course> courses = database.courseDao().getCoursesByClass(classId);
+                    getActivity().runOnUiThread(() -> {
+                        if (getContext() != null && courseList != null) {
+                            courseList.clear();
+                            courseList.addAll(courses);
+                            if (adapter != null) {
+                                adapter.notifyDataSetChanged();
+                            }
+                        }
+                    });
+                } else {
+                    Log.e("CourseListFragment", "Base de données ou DAO non disponible");
+                }
             } catch (Exception e) {
+                Log.e("CourseListFragment", "Erreur lors du chargement des cours", e);
                 getActivity().runOnUiThread(() -> {
-                    Toast.makeText(getContext(), "Erreur lors du chargement: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    if (getContext() != null) {
+                        Toast.makeText(getContext(), "Erreur lors du chargement: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    }
                 });
             }
         }).start();
     }
 
     private void deleteCourse(Course course) {
+        if (getContext() == null || getActivity() == null) {
+            Log.e("CourseListFragment", "Context ou Activity est null");
+            return;
+        }
+
         AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
         builder.setTitle("Supprimer le cours");
         builder.setMessage("Êtes-vous sûr de vouloir supprimer le cours '" + course.getName() + "' ?");
@@ -163,15 +253,30 @@ public class CourseListFragment extends Fragment {
         builder.setPositiveButton("Supprimer", (dialog, which) -> {
             new Thread(() -> {
                 try {
-                    database.courseDao().delete(course);
+                    // Vérifier que la base de données est valide
+                    if (database != null && database.courseDao() != null) {
+                        database.courseDao().delete(course);
 
-                    getActivity().runOnUiThread(() -> {
-                        Toast.makeText(getContext(), "Cours supprimé!", Toast.LENGTH_SHORT).show();
-                        loadCourses();
-                    });
+                        getActivity().runOnUiThread(() -> {
+                            if (getContext() != null) {
+                                Toast.makeText(getContext(), "Cours supprimé!", Toast.LENGTH_SHORT).show();
+                                loadCourses();
+                            }
+                        });
+                    } else {
+                        Log.e("CourseListFragment", "Base de données ou DAO non disponible");
+                        getActivity().runOnUiThread(() -> {
+                            if (getContext() != null) {
+                                Toast.makeText(getContext(), "Erreur: Base de données non disponible", Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
                 } catch (Exception e) {
+                    Log.e("CourseListFragment", "Erreur lors de la suppression du cours", e);
                     getActivity().runOnUiThread(() -> {
-                        Toast.makeText(getContext(), "Erreur lors de la suppression: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        if (getContext() != null) {
+                            Toast.makeText(getContext(), "Erreur lors de la suppression: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        }
                     });
                 }
             }).start();
@@ -230,9 +335,16 @@ public class CourseListFragment extends Fragment {
                             args.putLong("courseId", clickedCourse.getId());
                             args.putString("courseName", clickedCourse.getName());
 
-                            Navigation.findNavController(v).navigate(R.id.action_course_list_to_evaluation_list, args);
-
-                            Toast.makeText(getContext(), "Ouverture du cours " + clickedCourse.getName(), Toast.LENGTH_SHORT).show();
+                            try {
+                                // Utiliser une approche plus sûre pour la navigation
+                                if (getFragmentManager() != null) {
+                                    Navigation.findNavController(requireView()).navigate(R.id.action_course_list_to_evaluation_list, args);
+                                    Toast.makeText(getContext(), "Ouverture du cours " + clickedCourse.getName(), Toast.LENGTH_SHORT).show();
+                                }
+                            } catch (Exception e) {
+                                Log.e("CourseListFragment", "Erreur lors de la navigation", e);
+                                Toast.makeText(getContext(), "Erreur lors de la navigation", Toast.LENGTH_SHORT).show();
+                            }
                         }
                     });
                 }

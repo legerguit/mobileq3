@@ -17,14 +17,19 @@ import com.mestdag.gestionpointsetudiants.R;
 import com.mestdag.gestionpointsetudiants.database.AppDatabase;
 import com.mestdag.gestionpointsetudiants.model.Student;
 import com.mestdag.gestionpointsetudiants.model.Note;
+import com.mestdag.gestionpointsetudiants.model.ForcedGrade;
 import com.mestdag.gestionpointsetudiants.utils.GradeUtils;
 import com.mestdag.gestionpointsetudiants.utils.GradeCalculator;
+import com.mestdag.gestionpointsetudiants.utils.WeightedGradeCalculator;
 import java.util.ArrayList;
 import java.util.List;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.activity.OnBackPressedCallback;
 import androidx.navigation.Navigation;
+import com.mestdag.gestionpointsetudiants.model.Evaluation;
+import com.mestdag.gestionpointsetudiants.model.Course;
+import android.util.Log;
 
 public class NoteEntryFragment extends Fragment {
     private long evaluationId;
@@ -81,20 +86,82 @@ public class NoteEntryFragment extends Fragment {
     private void loadStudentGrades() {
         new Thread(() -> {
             try {
-                // Récupérer tous les étudiants de toutes les classes (pour simplifier)
-                List<Student> allStudents = database.studentDao().getAllStudents();
+                // Récupérer l'évaluation pour obtenir le courseId
+                Evaluation evaluation = database.evaluationDao().getEvaluationById(evaluationId);
+                if (evaluation == null) {
+                    getActivity().runOnUiThread(() -> {
+                        Toast.makeText(getContext(), "Évaluation non trouvée", Toast.LENGTH_SHORT).show();
+                    });
+                    return;
+                }
+                
+                // Récupérer le cours pour obtenir le classId
+                Course course = database.courseDao().getCourseById(evaluation.getCourseId());
+                if (course == null) {
+                    getActivity().runOnUiThread(() -> {
+                        Toast.makeText(getContext(), "Cours non trouvé", Toast.LENGTH_SHORT).show();
+                    });
+                    return;
+                }
+                
+                // Récupérer seulement les étudiants de la classe correspondante
+                List<Student> classStudents = database.studentDao().getStudentsByClass(course.getClassId());
                 
                 List<StudentGradeInfo> gradeInfos = new ArrayList<>();
-                for (Student student : allStudents) {
+                double totalGrades = 0;
+                int validGradesCount = 0;
+                
+                // Récupérer toutes les évaluations du cours pour le calcul des sous-évaluations
+                List<Evaluation> allEvaluations = database.evaluationDao().getEvaluationsByCourse(evaluation.getCourseId());
+                
+                // Calculer le total maximum de l'évaluation (somme des sous-évaluations si applicable)
+                double calculatedMaxPoints = WeightedGradeCalculator.calculateMainEvaluationMaxPoints(evaluation, allEvaluations);
+                if (calculatedMaxPoints != evaluationMaxPoints) {
+                    evaluationMaxPoints = calculatedMaxPoints;
+                    // Mettre à jour l'affichage du titre
+                    getActivity().runOnUiThread(() -> {
+                        TextView titleView = getView().findViewById(R.id.tv_note_title);
+                        if (titleView != null) {
+                            titleView.setText("Notes - " + evaluationName + " (/" + (int)evaluationMaxPoints + ")");
+                        }
+                    });
+                }
+                
+                for (Student student : classStudents) {
                     StudentGradeInfo info = new StudentGradeInfo();
                     info.student = student;
                     
-                    // Chercher si une note existe déjà pour cet étudiant dans cette évaluation
-                    // Pour simplifier, on assume que la clé primaire de Note est evaluationId + studentId
-                    info.currentGrade = -1; // -1 = pas de note
+                    // Vérifier s'il y a une note forcée pour cet étudiant
+                    ForcedGrade forcedGrade = database.forcedGradeDao().getForcedGrade(evaluationId, student.getId());
+                    if (forcedGrade != null) {
+                        info.currentGrade = forcedGrade.getForcedGrade();
+                        info.isForced = true;
+                        info.forcedGradeReason = forcedGrade.getReason();
+                        totalGrades += forcedGrade.getForcedGrade();
+                        validGradesCount++;
+                    } else {
+                        // Récupérer toutes les notes de l'étudiant pour ce cours
+                        List<Note> studentNotes = database.noteDao().getNotesByStudentAndCourse(student.getId(), evaluation.getCourseId());
+                        
+                        // Calculer la note en utilisant la logique des sous-évaluations
+                        double calculatedGrade = WeightedGradeCalculator.calculateStudentAverage(evaluation, studentNotes, null, allEvaluations);
+                        
+                        if (calculatedGrade > 0) {
+                            info.currentGrade = calculatedGrade;
+                            totalGrades += calculatedGrade;
+                            validGradesCount++;
+                        } else {
+                            info.currentGrade = -1; // -1 = pas de note
+                        }
+                    }
                     
                     gradeInfos.add(info);
                 }
+                
+                // Calculer la moyenne
+                final double average = validGradesCount > 0 ? totalGrades / validGradesCount : 0;
+                final int totalStudents = classStudents.size();
+                final int gradedStudents = validGradesCount;
 
                 getActivity().runOnUiThread(() -> {
                     studentGradeList.clear();
@@ -102,6 +169,9 @@ public class NoteEntryFragment extends Fragment {
                     if (adapter != null) {
                         adapter.notifyDataSetChanged();
                     }
+                    
+                    // Afficher la moyenne et les statistiques
+                    updateStatistics(average, totalStudents, gradedStudents);
                 });
             } catch (Exception e) {
                 getActivity().runOnUiThread(() -> {
@@ -110,18 +180,58 @@ public class NoteEntryFragment extends Fragment {
             }
         }).start();
     }
+    
+    private void updateStatistics(double average, int totalStudents, int gradedStudents) {
+        // Mettre à jour le titre avec les statistiques
+        TextView titleView = getView().findViewById(R.id.tv_note_title);
+        if (titleView != null) {
+            String title = "Notes - " + evaluationName + " (/" + (int)evaluationMaxPoints + ")";
+            if (gradedStudents > 0) {
+                title += "\nMoyenne pondérée: " + GradeUtils.formatGrade(average) + " | " + gradedStudents + "/" + totalStudents + " étudiants notés";
+            } else {
+                title += "\nAucune note saisie";
+            }
+            titleView.setText(title);
+        }
+    }
 
     private void showGradeDialog(StudentGradeInfo studentInfo) {
+        // Vérifier si c'est une évaluation principale avec des sous-évaluations
+        Evaluation evaluation = database.evaluationDao().getEvaluationById(evaluationId);
+        boolean isMainEvaluationWithSubs = false;
+        
+        if (evaluation != null && evaluation.getParentId() == 0) {
+            isMainEvaluationWithSubs = database.evaluationDao().hasSubEvaluations(evaluationId);
+        }
+        
+        // Si c'est une évaluation principale avec des sous-évaluations, ne permettre que le forçage
+        if (isMainEvaluationWithSubs) {
+            showForceGradeDialog(studentInfo);
+            return;
+        }
+        
         AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
         builder.setTitle("Note pour " + studentInfo.student.getPrenom() + " " + studentInfo.student.getNom());
 
         LinearLayout layout = new LinearLayout(getContext());
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(50, 20, 50, 20);
+        layout.setBackgroundColor(getResources().getColor(R.color.light_gray_background));
 
         final EditText gradeInput = new EditText(getContext());
         gradeInput.setHint("Note (0 à " + (int)evaluationMaxPoints + ") - arrondie au 0.5");
         gradeInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        gradeInput.setTextColor(getResources().getColor(R.color.white));
+        gradeInput.setHintTextColor(getResources().getColor(R.color.gray_medium));
+        gradeInput.setBackground(getResources().getDrawable(R.drawable.card_background));
+        gradeInput.setPadding(12, 12, 12, 12);
+        gradeInput.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+        gradeInput.setFocusable(true);
+        gradeInput.setFocusableInTouchMode(true);
+        gradeInput.setClickable(true);
         
         if (studentInfo.currentGrade >= 0) {
             gradeInput.setText(GradeUtils.formatGrade(studentInfo.currentGrade));
@@ -132,7 +242,12 @@ public class NoteEntryFragment extends Fragment {
         TextView helpText = new TextView(getContext());
         helpText.setText("Exemples: 15, 15.5, 16, 16.5, etc.");
         helpText.setTextSize(12);
-        helpText.setTextColor(getResources().getColor(android.R.color.darker_gray));
+        helpText.setTextColor(getResources().getColor(R.color.gray_medium));
+        helpText.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+        helpText.setPadding(0, 8, 0, 0);
         layout.addView(helpText);
 
         builder.setView(layout);
@@ -142,32 +257,245 @@ public class NoteEntryFragment extends Fragment {
             
             if (gradeStr.isEmpty()) {
                 Toast.makeText(getContext(), "Veuillez entrer une note", Toast.LENGTH_SHORT).show();
-            } else {
-                try {
-                    double grade = Double.parseDouble(gradeStr);
-                    
-                    if (!GradeUtils.isValidGrade(grade, evaluationMaxPoints)) {
-                        Toast.makeText(getContext(), "Note invalide (0 à " + (int)evaluationMaxPoints + ")", Toast.LENGTH_SHORT).show();
-                    } else if (!GradeUtils.isValidGradeFormat(gradeStr)) {
-                        Toast.makeText(getContext(), "Format invalide. Utilisez des multiples de 0.5", Toast.LENGTH_SHORT).show();
-                    } else {
-                        saveGrade(studentInfo, grade);
-                    }
-                } catch (NumberFormatException e) {
-                    Toast.makeText(getContext(), "Format de note invalide", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            
+            try {
+                double grade = Double.parseDouble(gradeStr);
+                
+                // Validation de la note
+                if (grade < 0 || grade > evaluationMaxPoints) {
+                    Toast.makeText(getContext(), "La note doit être entre 0 et " + (int)evaluationMaxPoints, Toast.LENGTH_SHORT).show();
+                    return;
                 }
+                
+                // Validation du format (multiples de 0.5)
+                if (!GradeUtils.isValidGradeFormat(gradeStr)) {
+                    Toast.makeText(getContext(), "Format invalide. Utilisez des multiples de 0.5 (ex: 15, 15.5, 16)", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                
+                // Si tout est valide, sauvegarder la note
+                saveGrade(studentInfo, grade);
+            } catch (NumberFormatException e) {
+                Toast.makeText(getContext(), "Format de note invalide. Entrez un nombre valide", Toast.LENGTH_SHORT).show();
             }
         });
 
         builder.setNegativeButton("Annuler", (dialog, which) -> dialog.cancel());
         
+        // Ajouter le bouton "Forcer la moyenne" si l'étudiant a une note
         if (studentInfo.currentGrade >= 0) {
-            builder.setNeutralButton("Supprimer", (dialog, which) -> {
-                deleteGrade(studentInfo);
+            builder.setNeutralButton("Forcer la moyenne", (dialog, which) -> {
+                showForceGradeDialog(studentInfo);
             });
         }
         
-        builder.show();
+        AlertDialog dialog = builder.create();
+        
+        // Appliquer les styles aux boutons
+        dialog.setOnShowListener(dialogInterface -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(getResources().getColor(R.color.white));
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setBackgroundColor(getResources().getColor(R.color.blue_button));
+            
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(getResources().getColor(R.color.white));
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setBackgroundColor(getResources().getColor(R.color.red_button));
+            
+            if (studentInfo.currentGrade >= 0) {
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(getResources().getColor(R.color.white));
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setBackgroundColor(getResources().getColor(R.color.orange_button));
+            }
+        });
+        
+        dialog.show();
+        
+        // Donner le focus au champ de saisie
+        gradeInput.requestFocus();
+    }
+
+    private void showForceGradeDialog(StudentGradeInfo studentInfo) {
+        // Vérifier si c'est une évaluation principale avec des sous-évaluations
+        Evaluation evaluation = database.evaluationDao().getEvaluationById(evaluationId);
+        boolean isMainEvaluationWithSubs = false;
+        
+        if (evaluation != null && evaluation.getParentId() == 0) {
+            isMainEvaluationWithSubs = database.evaluationDao().hasSubEvaluations(evaluationId);
+        }
+        
+        String dialogTitle = "Forcer la moyenne pour " + studentInfo.student.getPrenom() + " " + studentInfo.student.getNom();
+        if (isMainEvaluationWithSubs) {
+            dialogTitle = "Forcer la note (calculée automatiquement) pour " + studentInfo.student.getPrenom() + " " + studentInfo.student.getNom();
+        }
+        
+        AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
+        builder.setTitle(dialogTitle);
+
+        LinearLayout layout = new LinearLayout(getContext());
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(50, 20, 50, 20);
+        layout.setBackgroundColor(getResources().getColor(R.color.light_gray_background));
+
+        final EditText forcedGradeInput = new EditText(getContext());
+        forcedGradeInput.setHint("Note forcée (0 à " + (int)evaluationMaxPoints + ")");
+        forcedGradeInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        forcedGradeInput.setTextColor(getResources().getColor(R.color.white));
+        forcedGradeInput.setHintTextColor(getResources().getColor(R.color.gray_medium));
+        forcedGradeInput.setBackground(getResources().getDrawable(R.drawable.card_background));
+        forcedGradeInput.setPadding(12, 12, 12, 12);
+        forcedGradeInput.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+        forcedGradeInput.setFocusable(true);
+        forcedGradeInput.setFocusableInTouchMode(true);
+        forcedGradeInput.setClickable(true);
+        
+        if (studentInfo.currentGrade >= 0) {
+            forcedGradeInput.setText(GradeUtils.formatGrade(studentInfo.currentGrade));
+        }
+        
+        layout.addView(forcedGradeInput);
+
+        // Ajouter un texte explicatif si c'est une évaluation principale avec des sous-évaluations
+        if (isMainEvaluationWithSubs) {
+            TextView infoText = new TextView(getContext());
+            infoText.setText("Note: Cette note est normalement calculée automatiquement à partir des sous-évaluations. Le forçage remplacera cette valeur.");
+            infoText.setTextSize(12);
+            infoText.setTextColor(getResources().getColor(R.color.blue_accent));
+            infoText.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ));
+            infoText.setPadding(0, 8, 0, 8);
+            layout.addView(infoText);
+        }
+
+        final EditText reasonInput = new EditText(getContext());
+        reasonInput.setHint("Raison du forçage (optionnel)");
+        reasonInput.setTextColor(getResources().getColor(R.color.white));
+        reasonInput.setHintTextColor(getResources().getColor(R.color.gray_medium));
+        reasonInput.setBackground(getResources().getDrawable(R.drawable.card_background));
+        reasonInput.setPadding(12, 12, 12, 12);
+        reasonInput.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+        reasonInput.setFocusable(true);
+        reasonInput.setFocusableInTouchMode(true);
+        reasonInput.setClickable(true);
+        
+        if (!studentInfo.forcedGradeReason.isEmpty()) {
+            reasonInput.setText(studentInfo.forcedGradeReason);
+        }
+        
+        layout.addView(reasonInput);
+
+        builder.setView(layout);
+
+        builder.setPositiveButton("Forcer", (dialog, which) -> {
+            String gradeStr = forcedGradeInput.getText().toString().trim();
+            String reason = reasonInput.getText().toString().trim();
+            
+            if (gradeStr.isEmpty()) {
+                Toast.makeText(getContext(), "Veuillez entrer une note", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            
+            try {
+                double grade = Double.parseDouble(gradeStr);
+                
+                // Validation de la note
+                if (grade < 0 || grade > evaluationMaxPoints) {
+                    Toast.makeText(getContext(), "La note doit être entre 0 et " + (int)evaluationMaxPoints, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                
+                // Validation du format (multiples de 0.5)
+                if (!GradeUtils.isValidGradeFormat(gradeStr)) {
+                    Toast.makeText(getContext(), "Format invalide. Utilisez des multiples de 0.5 (ex: 15, 15.5, 16)", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                
+                // Forcer la note
+                forceGrade(studentInfo, grade, reason);
+            } catch (NumberFormatException e) {
+                Toast.makeText(getContext(), "Format de note invalide. Entrez un nombre valide", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        builder.setNegativeButton("Annuler", (dialog, which) -> dialog.cancel());
+        
+        if (studentInfo.isForced) {
+            builder.setNeutralButton("Supprimer le forçage", (dialog, which) -> {
+                removeForcedGrade(studentInfo);
+            });
+        }
+        
+        AlertDialog dialog = builder.create();
+        
+        // Appliquer les styles aux boutons
+        dialog.setOnShowListener(dialogInterface -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(getResources().getColor(R.color.white));
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setBackgroundColor(getResources().getColor(R.color.blue_button));
+            
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(getResources().getColor(R.color.white));
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setBackgroundColor(getResources().getColor(R.color.red_button));
+            
+            if (studentInfo.isForced) {
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(getResources().getColor(R.color.white));
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setBackgroundColor(getResources().getColor(R.color.orange_button));
+            }
+        });
+        
+        dialog.show();
+        
+        // Donner le focus au champ de saisie
+        forcedGradeInput.requestFocus();
+    }
+
+    private void forceGrade(StudentGradeInfo studentInfo, double grade, String reason) {
+        new Thread(() -> {
+            try {
+                ForcedGrade forcedGrade = new ForcedGrade(evaluationId, studentInfo.student.getId(), grade, reason);
+                database.forcedGradeDao().insert(forcedGrade);
+
+                getActivity().runOnUiThread(() -> {
+                    Toast.makeText(getContext(), "Note forcée: " + GradeUtils.formatGrade(grade), Toast.LENGTH_SHORT).show();
+                    studentInfo.currentGrade = grade;
+                    studentInfo.isForced = true;
+                    studentInfo.forcedGradeReason = reason;
+                    adapter.notifyDataSetChanged();
+                    
+                    // Recharger les statistiques
+                    reloadStatistics();
+                });
+            } catch (Exception e) {
+                getActivity().runOnUiThread(() -> {
+                    Toast.makeText(getContext(), "Erreur lors du forçage: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                });
+            }
+        }).start();
+    }
+
+    private void removeForcedGrade(StudentGradeInfo studentInfo) {
+        new Thread(() -> {
+            try {
+                database.forcedGradeDao().deleteForcedGrade(evaluationId, studentInfo.student.getId());
+
+                getActivity().runOnUiThread(() -> {
+                    Toast.makeText(getContext(), "Forçage supprimé", Toast.LENGTH_SHORT).show();
+                    studentInfo.isForced = false;
+                    studentInfo.forcedGradeReason = "";
+                    
+                    // Recharger les données pour afficher la note normale si elle existe
+                    loadStudentGrades();
+                });
+            } catch (Exception e) {
+                getActivity().runOnUiThread(() -> {
+                    Toast.makeText(getContext(), "Erreur lors de la suppression: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                });
+            }
+        }).start();
     }
 
     private void saveGrade(StudentGradeInfo studentInfo, double grade) {
@@ -185,6 +513,9 @@ public class NoteEntryFragment extends Fragment {
                     Toast.makeText(getContext(), "Note enregistrée: " + GradeUtils.formatGrade(grade), Toast.LENGTH_SHORT).show();
                     studentInfo.currentGrade = grade;
                     adapter.notifyDataSetChanged();
+                    
+                    // Recharger les statistiques
+                    reloadStatistics();
                 });
             } catch (Exception e) {
                 getActivity().runOnUiThread(() -> {
@@ -203,6 +534,9 @@ public class NoteEntryFragment extends Fragment {
                     Toast.makeText(getContext(), "Note supprimée", Toast.LENGTH_SHORT).show();
                     studentInfo.currentGrade = -1;
                     adapter.notifyDataSetChanged();
+                    
+                    // Recharger les statistiques
+                    reloadStatistics();
                 });
             } catch (Exception e) {
                 getActivity().runOnUiThread(() -> {
@@ -211,11 +545,70 @@ public class NoteEntryFragment extends Fragment {
             }
         }).start();
     }
+    
+    private void reloadStatistics() {
+        new Thread(() -> {
+            try {
+                // Récupérer l'évaluation et le cours
+                Evaluation evaluation = database.evaluationDao().getEvaluationById(evaluationId);
+                if (evaluation == null) return;
+                
+                // Récupérer toutes les évaluations du cours
+                List<Evaluation> allEvaluations = database.evaluationDao().getEvaluationsByCourse(evaluation.getCourseId());
+                
+                // Récupérer toutes les notes forcées de cette évaluation
+                List<ForcedGrade> forcedGrades = database.forcedGradeDao().getForcedGradesByEvaluation(evaluationId);
+                
+                double totalWeightedGrades = 0;
+                int validGradesCount = 0;
+                
+                // Traiter chaque étudiant
+                for (StudentGradeInfo studentInfo : studentGradeList) {
+                    // Vérifier s'il y a une note forcée
+                    ForcedGrade forcedGrade = null;
+                    for (ForcedGrade fg : forcedGrades) {
+                        if (fg.getStudentId() == studentInfo.student.getId()) {
+                            forcedGrade = fg;
+                            break;
+                        }
+                    }
+                    
+                    if (forcedGrade != null) {
+                        // Utiliser la note forcée
+                        totalWeightedGrades += forcedGrade.getForcedGrade() * evaluationMaxPoints;
+                        validGradesCount++;
+                    } else {
+                        // Calculer la note basée sur les sous-évaluations
+                        List<Note> studentNotes = database.noteDao().getNotesByStudentAndCourse(studentInfo.student.getId(), evaluation.getCourseId());
+                        double calculatedGrade = WeightedGradeCalculator.calculateStudentAverage(evaluation, studentNotes, null, allEvaluations);
+                        
+                        if (calculatedGrade > 0) {
+                            totalWeightedGrades += calculatedGrade * evaluationMaxPoints;
+                            validGradesCount++;
+                        }
+                    }
+                }
+                
+                // Calculer la moyenne pondérée
+                final double average = validGradesCount > 0 ? totalWeightedGrades / (validGradesCount * evaluationMaxPoints) : 0;
+                final int totalStudents = studentGradeList.size();
+                final int gradedStudents = validGradesCount;
+                
+                getActivity().runOnUiThread(() -> {
+                    updateStatistics(average, totalStudents, gradedStudents);
+                });
+            } catch (Exception e) {
+                Log.e("NoteEntryFragment", "Erreur lors du rechargement des statistiques", e);
+            }
+        }).start();
+    }
 
     // Classe pour associer étudiant et note
     private static class StudentGradeInfo {
         Student student;
         double currentGrade = -1; // -1 = pas de note
+        boolean isForced = false; // Indique si la note est forcée
+        String forcedGradeReason = ""; // Raison du forçage
     }
 
     // Adapter pour les notes des étudiants
@@ -235,12 +628,37 @@ public class NoteEntryFragment extends Fragment {
         @Override
         public void onBindViewHolder(StudentGradeViewHolder holder, int position) {
             StudentGradeInfo info = studentGrades.get(position);
-            holder.tvStudentName.setText(info.student.getPrenom() + " " + info.student.getNom());
+            
+            // Afficher le nom avec la raison du forçage si applicable
+            String studentName = info.student.getPrenom() + " " + info.student.getNom();
+            if (info.isForced && !info.forcedGradeReason.isEmpty()) {
+                studentName += " (" + info.forcedGradeReason + ")";
+            }
+            holder.tvStudentName.setText(studentName);
+            
             holder.tvStudentMatricule.setText("(" + info.student.getMatricule() + ")");
             
             if (info.currentGrade >= 0) {
-                holder.tvCurrentGrade.setText(GradeUtils.formatGrade(info.currentGrade) + "/" + (int)evaluationMaxPoints);
-                holder.tvCurrentGrade.setTextColor(getResources().getColor(android.R.color.black));
+                String gradeText = GradeUtils.formatGrade(info.currentGrade) + "/" + (int)evaluationMaxPoints;
+                if (info.isForced) {
+                    gradeText = "[FORCÉE] " + gradeText;
+                    holder.tvCurrentGrade.setTextColor(getResources().getColor(R.color.orange_accent));
+                } else {
+                    // Vérifier si c'est une évaluation principale avec des sous-évaluations
+                    Evaluation evaluation = database.evaluationDao().getEvaluationById(evaluationId);
+                    if (evaluation != null && evaluation.getParentId() == 0) {
+                        boolean hasSubEvaluations = database.evaluationDao().hasSubEvaluations(evaluationId);
+                        if (hasSubEvaluations) {
+                            gradeText = "[AUTO] " + gradeText;
+                            holder.tvCurrentGrade.setTextColor(getResources().getColor(R.color.blue_accent));
+                        } else {
+                            holder.tvCurrentGrade.setTextColor(getResources().getColor(android.R.color.black));
+                        }
+                    } else {
+                        holder.tvCurrentGrade.setTextColor(getResources().getColor(android.R.color.black));
+                    }
+                }
+                holder.tvCurrentGrade.setText(gradeText);
             } else {
                 holder.tvCurrentGrade.setText("Pas de note");
                 holder.tvCurrentGrade.setTextColor(getResources().getColor(android.R.color.darker_gray));
